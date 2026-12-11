@@ -1,0 +1,101 @@
+
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SINGA SCAN</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f4f4;
+  padding: 20px;
+  max-width: 450px;
+  margin: auto;
+}
+button {
+  width: 100%;
+  padding: 18px;
+  margin: 10px 0;
+  background: #171717;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-size: 18px;
+}
+#status {
+  background: white;
+  padding: 20px;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>
+</head>
+<body>
+
+<h1>SINGA SCAN</h1>
+<p>NIIMBOT B1 – Bluetooth Test</p>
+
+<button onclick="connectPrinter()">
+  Połącz drukarkę
+</button>
+
+<div id="status">Nie połączono</div>
+
+<script>
+let device;
+let server;
+
+const serviceUUID =
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2';
+
+async function connectPrinter() {
+  const status = document.getElementById('status');
+
+  try {
+    if (!navigator.bluetooth) {
+      throw new Error('Otwórz stronę w Bluefy');
+    }
+
+    status.textContent = 'Wyszukiwanie...';
+
+    device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [serviceUUID]
+    });
+
+    device.addEventListener(
+      'gattserverdisconnected',
+      () => {
+        status.textContent = 'Rozłączono';
+      }
+    );
+
+    server = await device.gatt.connect();
+
+    status.textContent =
+      'Połączono: ' + device.name;
+
+    const service =
+      await server.getPrimaryService(serviceUUID);
+
+    const chars =
+      await service.getCharacteristics();
+
+    status.textContent +=
+      '\nUsługa drukarki wykryta!';
+
+    for (const c of chars) {
+      status.textContent += '\n' + c.uuid;
+    }
+
+  } catch (error) {
+    status.textContent +=
+      '\nBłąd: ' + error.message;
+  }
+}
+</script>
+
+</body>
+</html>
