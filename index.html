@@ -5,7 +5,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SINGA SCAN</title>
+<script src="https://cdn.jsdelivr.net/npm/niimbot-web-bluetooth/src/niimbot.js"></script>
 <style>
+* { box-sizing: border-box; }
 body {
   font-family: Arial, sans-serif;
   background: #f4f4f4;
@@ -13,59 +15,108 @@ body {
   max-width: 450px;
   margin: auto;
 }
-button {
+button, input {
   width: 100%;
-  padding: 18px;
-  margin: 10px 0;
-  background: #171717;
-  color: white;
-  border: none;
+  padding: 16px;
+  margin: 8px 0;
   border-radius: 10px;
   font-size: 18px;
 }
-button:disabled {
-  opacity: 0.4;
+button {
+  background: #171717;
+  color: white;
+  border: none;
+}
+button:disabled { opacity: 0.4; }
+input {
+  border: 1px solid #ccc;
+  background: white;
+}
+.panel {
+  background: white;
+  padding: 18px;
+  margin: 15px 0;
+  border-radius: 12px;
 }
 canvas {
   width: 100%;
   background: white;
-  border-radius: 8px;
-  margin: 15px 0;
-}
-#status {
-  background: white;
-  padding: 20px;
   border-radius: 10px;
-  overflow-wrap: anywhere;
 }
+#number {
+  font-size: 32px;
+  font-weight: bold;
+}
+#result {
+  font-size: 20px;
+  font-weight: bold;
+}
+small { color: #777; }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/niimbot-web-bluetooth/src/niimbot.js"></script>
 </head>
 <body>
 
 <h1>SINGA SCAN</h1>
-<p>NIIMBOT B1 – Print Test 0.2</p>
+<small>Version 0.3</small>
 
 <button id="connect" onclick="connectPrinter()">
   Połącz drukarkę
 </button>
 
-<canvas id="label" width="384" height="240"></canvas>
+<div id="connection">Nie połączono</div>
 
-<p>Etykieta testowa 50 × 30 mm</p>
+<div class="panel">
+  Następny wolny numer
+  <div id="number"></div>
+</div>
 
-<button id="print" onclick="printLabel()" disabled>
-  Drukuj etykietę R1
-</button>
+<form id="scanForm">
+  <input id="ean"
+    type="text"
+    inputmode="numeric"
+    autocomplete="off"
+    placeholder="Wpisz kod kreskowy">
+  <button id="submit" type="submit">
+    Sprawdź i drukuj
+  </button>
+</form>
 
-<div id="status">Nie połączono</div>
+<div class="panel">
+  <div id="result">Oczekiwanie na produkt</div>
+  <canvas id="label" width="384" height="240"></canvas>
+  <div id="status"></div>
+  <button id="reprint" onclick="reprint()" disabled>
+    Drukuj ponownie
+  </button>
+</div>
+
+<div class="panel">
+  Zapisane produkty: <b id="count">0</b>
+  <button onclick="exportBackup()">
+    Eksportuj kopię bazy
+  </button>
+</div>
 
 <script>
-const statusBox = document.getElementById('status');
-const printButton = document.getElementById('print');
-const connectButton = document.getElementById('connect');
-const canvas = document.getElementById('label');
-const ctx = canvas.getContext('2d');
+const $ = id => document.getElementById(id);
+
+const KEY = 'singa_scan_v03';
+
+let data = { next: 420, products: {} };
+let storageOK = true;
+
+try {
+  const saved = localStorage.getItem(KEY);
+  if (saved) data = JSON.parse(saved);
+} catch (error) {
+  storageOK = false;
+  $('status').textContent =
+    'Błąd odczytu bazy. Nie dodawaj produktów.';
+}
+
+let connected = false;
+let busy = false;
+let lastNumber = null;
 
 const model = {
   task: 'b1',
@@ -80,19 +131,45 @@ const size = {
   offset_y_px: 4
 };
 
-ctx.fillStyle = 'white';
-ctx.fillRect(0, 0, 384, 240);
-ctx.fillStyle = 'black';
-ctx.font = 'bold 140px Arial';
-ctx.textAlign = 'center';
-ctx.textBaseline = 'middle';
-ctx.fillText('R1', 192, 120);
+const canvas = $('label');
+const ctx = canvas.getContext('2d');
+
+function update() {
+  $('number').textContent = 'R' + data.next;
+  $('count').textContent =
+    Object.keys(data.products).length;
+}
+
+function drawLabel(number) {
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, 384, 240);
+  ctx.fillStyle = 'black';
+  ctx.font = 'bold 140px Arial';
+
+  while (ctx.measureText(number).width > 344) {
+    const current = parseInt(ctx.font.match(/\d+/)[0]);
+    ctx.font = 'bold ' + (current - 2) + 'px Arial';
+  }
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(number, 192, 120);
+}
+
+function setBusy(value) {
+  busy = value;
+  $('submit').disabled = value || !storageOK;
+  $('connect').disabled = value;
+  $('reprint').disabled = value || !lastNumber;
+}
 
 async function connectPrinter() {
-  connectButton.disabled = true;
-  printButton.disabled = true;
+  if (busy) return;
+  setBusy(true);
 
   try {
+    $('connection').textContent = 'Łączenie...';
+
     if (typeof Niimbot === 'undefined') {
       throw new Error('Nie załadowano sterownika');
     }
@@ -101,53 +178,145 @@ async function connectPrinter() {
       throw new Error('Otwórz stronę w Bluefy');
     }
 
-    statusBox.textContent = 'Wyszukiwanie drukarki...';
-
     const info = await Niimbot.identify(model);
 
-    statusBox.textContent =
-      'Połączono: ' + (info.label || 'NIIMBOT');
+    connected = true;
+    $('connection').textContent =
+      'Połączono: ' + (info.label || 'NIIMBOT B1');
 
-    printButton.disabled = false;
+    $('connection').style.color = 'green';
 
   } catch (error) {
-    statusBox.textContent = 'Błąd: ' + error.message;
+    connected = false;
+    $('connection').textContent =
+      'Błąd: ' + error.message;
+    $('connection').style.color = 'red';
   } finally {
-    connectButton.disabled = false;
+    setBusy(false);
   }
 }
 
-async function printLabel() {
-  printButton.disabled = true;
-  connectButton.disabled = true;
+async function printNumber(number) {
+  drawLabel(number);
+
+  if (!connected) {
+    $('status').textContent =
+      'Numer zapisany. Połącz drukarkę i drukuj ponownie.';
+    return;
+  }
 
   try {
-    statusBox.textContent = 'Drukowanie R1...';
+    $('status').textContent = 'Drukowanie ' + number;
 
     await Niimbot.printImage(
       canvas.toDataURL('image/png'),
       {
         model: model,
         size: size,
-        copies: 1,
-        onProgress: function(progress) {
-          statusBox.textContent =
-            'Drukowanie: ' + JSON.stringify(progress);
-        }
+        copies: 1
       }
     );
 
-    statusBox.textContent =
-      'Zadanie drukowania R1 zakończone.';
+    $('status').textContent =
+      'Zakończono zadanie drukowania ' + number;
 
   } catch (error) {
-    statusBox.textContent =
-      'Błąd drukowania: ' + error.message;
-  } finally {
-    printButton.disabled = false;
-    connectButton.disabled = false;
+    connected = false;
+    $('connection').textContent = 'Połącz ponownie';
+    $('connection').style.color = 'red';
+    $('status').textContent =
+      'Numer zapisany. Błąd wydruku: ' + error.message;
   }
 }
+
+$('scanForm').addEventListener('submit', async event => {
+  event.preventDefault();
+
+  if (busy || !storageOK) return;
+
+  const ean = $('ean').value.trim();
+
+  if (!/^\d{8,14}$/.test(ean)) {
+    $('status').textContent =
+      'Wpisz kod zawierający od 8 do 14 cyfr.';
+    return;
+  }
+
+  setBusy(true);
+
+  try {
+    let number;
+
+    if (Object.hasOwn(data.products, ean)) {
+      number = data.products[ean];
+
+      $('result').textContent =
+        'ZNANY PRODUKT – ' + number;
+      $('result').style.color = 'green';
+
+    } else {
+      number = 'R' + data.next;
+
+      const updated = {
+        next: data.next + 1,
+        products: {
+          ...data.products,
+          [ean]: number
+        }
+      };
+
+      localStorage.setItem(KEY, JSON.stringify(updated));
+      data = updated;
+
+      $('result').textContent =
+        'NOWY PRODUKT – ' + number;
+      $('result').style.color = 'red';
+    }
+
+    lastNumber = number;
+    update();
+    await printNumber(number);
+    $('ean').value = '';
+
+  } catch (error) {
+    $('status').textContent =
+      'Błąd zapisu: ' + error.message;
+  } finally {
+    setBusy(false);
+    $('ean').focus();
+  }
+});
+
+async function reprint() {
+  if (!lastNumber || busy) return;
+  setBusy(true);
+
+  try {
+    await printNumber(lastNumber);
+  } finally {
+    setBusy(false);
+  }
+}
+
+function exportBackup() {
+  const blob = new Blob(
+    [JSON.stringify(data, null, 2)],
+    { type: 'application/json' }
+  );
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'singa-scan-backup.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+update();
+drawLabel('R' + data.next);
+setBusy(false);
 </script>
 
 </body>
