@@ -1,323 +1,961 @@
 
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SINGA SCAN</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SINGA SCAN 0.4</title>
 <script src="https://cdn.jsdelivr.net/npm/niimbot-web-bluetooth/src/niimbot.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <style>
-* { box-sizing: border-box; }
-body {
-  font-family: Arial, sans-serif;
-  background: #f4f4f4;
-  padding: 20px;
-  max-width: 450px;
-  margin: auto;
-}
-button, input {
-  width: 100%;
-  padding: 16px;
-  margin: 8px 0;
-  border-radius: 10px;
-  font-size: 18px;
-}
-button {
-  background: #171717;
-  color: white;
-  border: none;
-}
-button:disabled { opacity: 0.4; }
-input {
-  border: 1px solid #ccc;
-  background: white;
-}
-.panel {
-  background: white;
-  padding: 18px;
-  margin: 15px 0;
-  border-radius: 12px;
-}
-canvas {
-  width: 100%;
-  background: white;
-  border-radius: 10px;
-}
-#number {
-  font-size: 32px;
-  font-weight: bold;
-}
-#result {
-  font-size: 20px;
-  font-weight: bold;
-}
-small { color: #777; }
+*{box-sizing:border-box}
+body{font:16px Arial;background:#f3f4f6;max-width:480px;margin:auto;padding:16px;color:#171717}
+header,nav,.row{display:flex;gap:8px;align-items:center}
+header h1{flex:1;font-size:26px}
+section,details{background:white;border-radius:14px;padding:16px;margin:12px 0}
+button,input,select{font:inherit;border:1px solid #ccc;border-radius:9px;padding:13px}
+button{background:#171717;color:white;cursor:pointer;width:100%;margin:5px 0}
+button:disabled{opacity:.45}
+input{width:100%;margin:5px 0}
+input[type=checkbox]{width:auto}
+button.secondary{background:white;color:#171717}
+button.big{padding:24px 10px;font-weight:bold;font-size:19px}
+nav button.active{background:#171717;color:white}
+nav button{background:white;color:#171717}
+strong.number{font-size:38px;display:block;margin:8px 0}
+canvas{width:100%;max-width:384px;display:block;margin:auto}
+video{width:100%;background:#111;border-radius:8px}
+small{color:#666}
+label{display:block;margin:10px 0}
+#status{white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 
-<h1>SINGA SCAN</h1>
-<small>Version 0.3</small>
+<header>
+<h1>SINGA SCAN <small>0.4</small></h1>
+<select id="lang">
+<option>PL</option>
+<option>DE</option>
+<option>EN</option>
+</select>
+</header>
 
-<button id="connect" onclick="connectPrinter()">
-  Połącz drukarkę
-</button>
+<button id="connect" data-t="connect"></button>
+<div id="connection"></div>
 
-<div id="connection">Nie połączono</div>
+<nav>
+<button id="tabR" class="active" data-t="new"></button>
+<button id="tabU" data-t="used"></button>
+</nav>
 
-<div class="panel">
-  Następny wolny numer
-  <div id="number"></div>
+<section>
+<span data-t="next"></span>
+<strong class="number" id="next"></strong>
+
+<div id="rpanel">
+<button class="big" id="scan" data-t="scan"></button>
+
+<div id="camera" hidden>
+<video id="video" playsinline muted></video>
+<button id="torch" class="secondary" data-t="torch"></button>
+<button id="closecam" class="secondary" data-t="close"></button>
 </div>
 
-<form id="scanForm">
-  <input id="ean"
-    type="text"
-    inputmode="numeric"
-    autocomplete="off"
-    placeholder="Wpisz kod kreskowy">
-  <button id="submit" type="submit">
-    Sprawdź i drukuj
-  </button>
+<form id="eanform">
+<input id="ean" inputmode="numeric" autocomplete="off" data-p="ean">
+<button class="big" data-t="one"></button>
 </form>
-
-<div class="panel">
-  <div id="result">Oczekiwanie na produkt</div>
-  <canvas id="label" width="384" height="240"></canvas>
-  <div id="status"></div>
-  <button id="reprint" onclick="reprint()" disabled>
-    Drukuj ponownie
-  </button>
 </div>
 
-<div class="panel">
-  Zapisane produkty: <b id="count">0</b>
-  <button onclick="exportBackup()">
-    Eksportuj kopię bazy
-  </button>
+<div id="upanel" hidden>
+<button class="big" id="singleU" data-t="oneU"></button>
 </div>
+
+<details>
+<summary data-t="more"></summary>
+<input id="qty" type="number" min="1" max="100" value="1">
+<div class="row" id="presets"></div>
+<button id="batch" data-t="batch"></button>
+</details>
+</section>
+
+<section>
+<strong id="result"></strong>
+<canvas id="label" width="384" height="240"></canvas>
+<p id="status" role="status"></p>
+<button id="again" class="secondary" data-t="again"></button>
+<input id="old" data-p="old">
+<button id="oldprint" class="secondary" data-t="oldprint"></button>
+</section>
+
+<section>
+<span data-t="count"></span>: <b id="count"></b>
+</section>
+
+<details>
+<summary data-t="settings"></summary>
+
+<label>
+<input id="autoTorch" type="checkbox">
+<span data-t="autoTorch"></span>
+</label>
+
+<label>
+<input id="sound" type="checkbox">
+<span data-t="sound"></span>
+</label>
+
+<label>
+<input id="autoPrint" type="checkbox">
+<span data-t="autoPrint"></span>
+</label>
+
+<button id="export" data-t="export"></button>
+<label data-t="import"></label>
+<input id="import" type="file" accept=".json,application/json">
+</details>
 
 <script>
-const $ = id => document.getElementById(id);
 
-const KEY = 'singa_scan_v03';
+const $=id=>document.getElementById(id);
+const KEY='singa_scan_v03';
+const PREF='singa_scan_prefs04';
 
-let data = { next: 420, products: {} };
-let storageOK = true;
-
-try {
-  const saved = localStorage.getItem(KEY);
-  if (saved) data = JSON.parse(saved);
-} catch (error) {
-  storageOK = false;
-  $('status').textContent =
-    'Błąd odczytu bazy. Nie dodawaj produktów.';
-}
-
-let connected = false;
-let busy = false;
-let lastNumber = null;
-
-const model = {
-  task: 'b1',
-  density: 3,
-  label_type: 1,
-  speed: 1
+const dict={
+PL:[
+'Połącz drukarkę',
+'Nowe (R)',
+'Używane (U)',
+'Następny wolny numer',
+'Skanuj kamerą',
+'Lampka LED',
+'Zamknij kamerę',
+'Wpisz lub zeskanuj EAN',
+'Sprawdź i drukuj 1 etykietę',
+'Drukuj 1 etykietę U',
+'Więcej etykiet',
+'Drukuj wybraną liczbę',
+'Powtórz ostatni wydruk',
+'Numer np. R420 lub U1',
+'Drukuj wcześniejszy numer',
+'Produkty w bazie',
+'Ustawienia',
+'Automatyczna lampka',
+'Dźwięki',
+'Automatyczny wydruk po skanie',
+'Eksport bazy',
+'Import bazy',
+'Nie połączono',
+'Połączono',
+'NOWY PRODUKT',
+'ZNANY PRODUKT',
+'Drukowanie',
+'Zakończono zadanie',
+'Błąd',
+'Najpierw połącz drukarkę',
+'Kod musi mieć 8–14 cyfr',
+'Lampka niedostępna',
+'Kamera niedostępna',
+'Baza zapisana',
+'Nieprawidłowa liczba (1–100)',
+'Konflikt bazy',
+'Zaimportowano',
+'Numer nieprzydzielony',
+'Przerwano serię; przydzielony zakres',
+'Połącz ponownie',
+'Brak ostatniego wydruku'
+],
+DE:[
+'Drucker verbinden',
+'Neuware (R)',
+'Gebraucht (U)',
+'Nächste freie Nummer',
+'Mit Kamera scannen',
+'LED-Licht',
+'Kamera schließen',
+'EAN eingeben oder scannen',
+'Prüfen und 1 Etikett drucken',
+'1 U-Etikett drucken',
+'Mehr Etiketten',
+'Gewählte Anzahl drucken',
+'Letzten Druck wiederholen',
+'Nummer z. B. R420 oder U1',
+'Frühere Nummer drucken',
+'Produkte in Datenbank',
+'Einstellungen',
+'Automatisches Licht',
+'Töne',
+'Automatisch nach Scan drucken',
+'Daten exportieren',
+'Daten importieren',
+'Nicht verbunden',
+'Verbunden',
+'NEUES PRODUKT',
+'BEKANNTES PRODUKT',
+'Drucken',
+'Druckauftrag beendet',
+'Fehler',
+'Zuerst Drucker verbinden',
+'Code muss 8–14 Ziffern haben',
+'Licht nicht verfügbar',
+'Kamera nicht verfügbar',
+'Daten gespeichert',
+'Ungültige Anzahl (1–100)',
+'Datenkonflikt',
+'Importiert',
+'Nummer nicht vergeben',
+'Serie unterbrochen; reservierter Bereich',
+'Erneut verbinden',
+'Kein letzter Druck'
+],
+EN:[
+'Connect printer',
+'New (R)',
+'Used (U)',
+'Next available number',
+'Scan with camera',
+'Flashlight',
+'Close camera',
+'Enter or scan EAN',
+'Check and print 1 label',
+'Print 1 U label',
+'More labels',
+'Print selected quantity',
+'Repeat last print',
+'Number e.g. R420 or U1',
+'Print previous number',
+'Products in database',
+'Settings',
+'Automatic flashlight',
+'Sounds',
+'Auto-print after scan',
+'Export database',
+'Import database',
+'Not connected',
+'Connected',
+'NEW PRODUCT',
+'KNOWN PRODUCT',
+'Printing',
+'Print job finished',
+'Error',
+'Connect printer first',
+'Code must have 8–14 digits',
+'Flashlight unavailable',
+'Camera unavailable',
+'Database saved',
+'Invalid quantity (1–100)',
+'Database conflict',
+'Imported',
+'Number not assigned',
+'Batch interrupted; reserved range',
+'Reconnect',
+'No last print'
+]
 };
 
-const size = {
-  w_px: 384,
-  h_px: 240,
-  offset_y_px: 4
+const keys='connect new used next scan torch close ean one oneU more batch again old oldprint count settings autoTorch sound autoPrint export import disconnected connected fresh known printing done error needPrinter invalidEAN noTorch noCamera saved invalidQty conflict imported unknown interrupted reconnect noLast'.split(' ');
+
+let prefs={
+lang:'PL',
+autoTorch:true,
+sound:true,
+autoPrint:true
 };
 
-const canvas = $('label');
-const ctx = canvas.getContext('2d');
+try{
+Object.assign(prefs,JSON.parse(localStorage.getItem(PREF)||'{}'))
+}catch{}
 
-function update() {
-  $('number').textContent = 'R' + data.next;
-  $('count').textContent =
-    Object.keys(data.products).length;
+if(!dict[prefs.lang])prefs.lang='PL';
+
+const t=k=>dict[prefs.lang][keys.indexOf(k)]||k;
+
+let data={
+next:420,
+nextU:1,
+products:{}
+};
+
+let storageOK=true;
+
+function valid(d){
+return d
+&&Number.isSafeInteger(d.next)
+&&d.next>=420
+&&Number.isSafeInteger(d.nextU??1)
+&&(d.nextU??1)>=1
+&&d.products
+&&typeof d.products==='object'
+&&!Array.isArray(d.products)
+&&Object.entries(d.products).every(
+([k,v])=>/^\d{8,14}$/.test(k)
+&&/^R[1-9]\d*$/.test(v)
+&&Number(v.slice(1))<d.next
+)
+&&new Set(Object.values(d.products)).size===Object.keys(d.products).length
 }
 
-function drawLabel(number) {
-  ctx.fillStyle = 'white';
-  ctx.fillRect(0, 0, 384, 240);
-  ctx.fillStyle = 'black';
-  ctx.font = 'bold 140px Arial';
-
-  while (ctx.measureText(number).width > 344) {
-    const current = parseInt(ctx.font.match(/\d+/)[0]);
-    ctx.font = 'bold ' + (current - 2) + 'px Arial';
-  }
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(number, 192, 120);
+try{
+const raw=localStorage.getItem(KEY);
+if(raw){
+const d=JSON.parse(raw);
+if(!valid(d))throw Error('Invalid database');
+data={...d,nextU:d.nextU??1}
+}
+}catch(e){
+storageOK=false
 }
 
-function setBusy(value) {
-  busy = value;
-  $('submit').disabled = value || !storageOK;
-  $('connect').disabled = value;
-  $('reprint').disabled = value || !lastNumber;
+let mode='R';
+let connected=false;
+let busy=false;
+let last=null;
+let reader=null;
+let stream=null;
+let scanToken=0;
+let audio=null;
+
+const model={
+task:'b1',
+density:3,
+label_type:1,
+speed:1
+};
+
+const size={
+w_px:384,
+h_px:240,
+offset_y_px:4
+};
+
+const canvas=$('label');
+const ctx=canvas.getContext('2d');
+
+function draw(n){
+ctx.fillStyle='white';
+ctx.fillRect(0,0,384,240);
+ctx.fillStyle='black';
+
+let f=140;
+
+do{
+ctx.font='bold '+f+'px Arial';
+f-=2
+}while(ctx.measureText(n).width>344);
+
+ctx.textAlign='center';
+ctx.textBaseline='middle';
+ctx.fillText(n,192,120)
 }
 
-async function connectPrinter() {
-  if (busy) return;
-  setBusy(true);
+function refresh(){
 
-  try {
-    $('connection').textContent = 'Łączenie...';
+document.documentElement.lang=prefs.lang.toLowerCase();
 
-    if (typeof Niimbot === 'undefined') {
-      throw new Error('Nie załadowano sterownika');
-    }
+document.querySelectorAll('[data-t]').forEach(
+e=>e.textContent=t(e.dataset.t)
+);
 
-    if (!Niimbot.isSupported()) {
-      throw new Error('Otwórz stronę w Bluefy');
-    }
+document.querySelectorAll('[data-p]').forEach(
+e=>e.placeholder=t(e.dataset.p)
+);
 
-    const info = await Niimbot.identify(model);
+$('next').textContent=mode+(mode==='R'?data.next:data.nextU);
 
-    connected = true;
-    $('connection').textContent =
-      'Połączono: ' + (info.label || 'NIIMBOT B1');
+$('count').textContent=Object.keys(data.products).length;
 
-    $('connection').style.color = 'green';
+$('connection').textContent=t(connected?'connected':'disconnected');
 
-  } catch (error) {
-    connected = false;
-    $('connection').textContent =
-      'Błąd: ' + error.message;
-    $('connection').style.color = 'red';
-  } finally {
-    setBusy(false);
-  }
-}
+$('rpanel').hidden=mode!=='R';
+$('upanel').hidden=mode!=='U';
 
-async function printNumber(number) {
-  drawLabel(number);
+$('tabR').classList.toggle('active',mode==='R');
+$('tabU').classList.toggle('active',mode==='U');
 
-  if (!connected) {
-    $('status').textContent =
-      'Numer zapisany. Połącz drukarkę i drukuj ponownie.';
-    return;
-  }
-
-  try {
-    $('status').textContent = 'Drukowanie ' + number;
-
-    await Niimbot.printImage(
-      canvas.toDataURL('image/png'),
-      {
-        model: model,
-        size: size,
-        copies: 1
-      }
-    );
-
-    $('status').textContent =
-      'Zakończono zadanie drukowania ' + number;
-
-  } catch (error) {
-    connected = false;
-    $('connection').textContent = 'Połącz ponownie';
-    $('connection').style.color = 'red';
-    $('status').textContent =
-      'Numer zapisany. Błąd wydruku: ' + error.message;
-  }
-}
-
-$('scanForm').addEventListener('submit', async event => {
-  event.preventDefault();
-
-  if (busy || !storageOK) return;
-
-  const ean = $('ean').value.trim();
-
-  if (!/^\d{8,14}$/.test(ean)) {
-    $('status').textContent =
-      'Wpisz kod zawierający od 8 do 14 cyfr.';
-    return;
-  }
-
-  setBusy(true);
-
-  try {
-    let number;
-
-    if (Object.hasOwn(data.products, ean)) {
-      number = data.products[ean];
-
-      $('result').textContent =
-        'ZNANY PRODUKT – ' + number;
-      $('result').style.color = 'green';
-
-    } else {
-      number = 'R' + data.next;
-
-      const updated = {
-        next: data.next + 1,
-        products: {
-          ...data.products,
-          [ean]: number
-        }
-      };
-
-      localStorage.setItem(KEY, JSON.stringify(updated));
-      data = updated;
-
-      $('result').textContent =
-        'NOWY PRODUKT – ' + number;
-      $('result').style.color = 'red';
-    }
-
-    lastNumber = number;
-    update();
-    await printNumber(number);
-    $('ean').value = '';
-
-  } catch (error) {
-    $('status').textContent =
-      'Błąd zapisu: ' + error.message;
-  } finally {
-    setBusy(false);
-    $('ean').focus();
-  }
+document.querySelectorAll('button').forEach(b=>{
+if(!['torch','closecam'].includes(b.id))
+b.disabled=busy||!storageOK
 });
 
-async function reprint() {
-  if (!lastNumber || busy) return;
-  setBusy(true);
-
-  try {
-    await printNumber(lastNumber);
-  } finally {
-    setBusy(false);
-  }
+$('again').disabled=busy||!last||!storageOK;
 }
 
-function exportBackup() {
-  const blob = new Blob(
-    [JSON.stringify(data, null, 2)],
-    { type: 'application/json' }
-  );
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'singa-scan-backup.json';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function status(k,extra=''){
+$('status').textContent=t(k)+(extra?' — '+extra:'')
 }
 
-update();
-drawLabel('R' + data.next);
-setBusy(false);
+function save(d){
+if(!storageOK)throw Error('Database unavailable');
+localStorage.setItem(KEY,JSON.stringify(d));
+data=d;
+refresh()
+}
+
+function savePrefs(){
+try{
+localStorage.setItem(PREF,JSON.stringify(prefs))
+}catch(e){
+status('error',e.message)
+}
+}
+
+function unlock(){
+try{
+audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+audio.resume().catch(()=>{})
+}catch{}
+}
+
+function beep(kind){
+
+if(!prefs.sound||!audio)return;
+
+try{
+
+const notes=kind==='fresh'
+?[520,700,920]
+:kind==='known'
+?[950,950]
+:[190];
+
+notes.forEach((f,i)=>{
+
+const o=audio.createOscillator();
+const g=audio.createGain();
+const s=audio.currentTime+i*.14;
+
+o.frequency.value=f;
+
+g.gain.setValueAtTime(.12,s);
+
+g.gain.exponentialRampToValueAtTime(
+.001,s+(kind==='error'?.5:.11)
+);
+
+o.connect(g);
+g.connect(audio.destination);
+
+o.start(s);
+o.stop(s+(kind==='error'?.51:.12))
+
+})
+
+}catch{}
+}
+
+async function job(fn){
+
+if(busy||!storageOK)return;
+
+unlock();
+busy=true;
+refresh();
+
+try{
+await fn()
+}catch(e){
+status('error',e.message);
+beep('error')
+}finally{
+busy=false;
+$('qty').value=1;
+refresh()
+}
+}
+
+$('connect').onclick=()=>job(async()=>{
+
+connected=false;
+
+if(typeof Niimbot==='undefined'||!Niimbot.isSupported())
+throw Error('Bluefy / Bluetooth');
+
+const info=await Niimbot.identify(model);
+
+connected=true;
+
+status('connected',info.label||'NIIMBOT B1')
+
+});
+
+function requirePrinter(){
+if(!connected)throw Error(t('needPrinter'))
+}
+
+async function print(n,copies){
+
+draw(n);
+status('printing',n+' × '+copies);
+
+try{
+
+await Niimbot.printImage(
+canvas.toDataURL('image/png'),
+{
+model,
+size,
+copies,
+onProgress:p=>status('printing',n+' × '+copies)
+}
+)
+
+}catch(e){
+connected=false;
+throw e
+}
+
+status('done',n+' × '+copies)
+}
+
+function quantity(){
+
+const n=Number($('qty').value);
+
+if(!Number.isInteger(n)||n<1||n>100)
+throw Error(t('invalidQty'));
+
+return n
+}
+
+function eanValid(e){
+return /^\d{8,14}$/.test(e)
+}
+
+async function runR(copies){
+
+const e=$('ean').value.trim();
+
+if(!eanValid(e))
+throw Error(t('invalidEAN'));
+
+requirePrinter();
+
+const known=Object.prototype.hasOwnProperty.call(data.products,e);
+
+const n=known?data.products[e]:'R'+data.next;
+
+if(!known){
+
+save({
+...data,
+next:data.next+1,
+products:{
+...data.products,
+[e]:n
+}
+})
+
+}
+
+last={n,copies};
+
+$('result').textContent=t(known?'known':'fresh')+' — '+n;
+
+$('result').style.color=known?'#16803b':'#b45309';
+
+beep(known?'known':'fresh');
+
+$('ean').value='';
+
+await print(n,copies)
+}
+
+async function runU(q){
+
+requirePrinter();
+
+const start=data.nextU;
+const end=start+q-1;
+
+save({
+...data,
+nextU:end+1
+});
+
+$('result').textContent='U'+start+(q>1?' – U'+end:'');
+
+$('result').style.color='#171717';
+
+try{
+
+for(let i=start;i<=end;i++){
+
+last={
+n:'U'+i,
+copies:1
+};
+
+await print(last.n,1)
+
+}
+
+}catch(e){
+
+throw Error(
+t('interrupted')+' U'+start+'–U'+end+'; '+e.message
+)
+
+}
+}
+
+$('eanform').onsubmit=e=>{
+
+e.preventDefault();
+
+job(()=>runR(1)).then(()=>{
+$('ean').focus()
+})
+
+};
+
+$('singleU').onclick=()=>job(()=>runU(1));
+
+$('batch').onclick=()=>job(
+()=>mode==='R'?runR(quantity()):runU(quantity())
+);
+
+$('again').onclick=()=>job(async()=>{
+
+requirePrinter();
+
+if(!last)throw Error(t('noLast'));
+
+await print(last.n,last.copies)
+
+});
+
+$('oldprint').onclick=()=>job(async()=>{
+
+requirePrinter();
+
+const n=$('old').value.trim().toUpperCase();
+const i=Number(n.slice(1));
+
+if(
+!/^[RU][1-9]\d*$/.test(n)
+||!Number.isSafeInteger(i)
+||i>=(n[0]==='R'?data.next:data.nextU)
+)
+throw Error(t('unknown'));
+
+last={n,copies:1};
+
+await print(n,1)
+
+});
+
+for(const q of [1,5,10,20,50]){
+
+const b=document.createElement('button');
+
+b.className='secondary';
+b.textContent=q;
+
+b.onclick=()=>{
+$('qty').value=q
+};
+
+$('presets').append(b)
+}
+
+function switchMode(m){
+
+stopCamera();
+
+mode=m;
+$('qty').value=1;
+
+refresh();
+
+draw(mode+(mode==='R'?data.next:data.nextU))
+
+}
+
+$('tabR').onclick=()=>switchMode('R');
+$('tabU').onclick=()=>switchMode('U');
+
+$('lang').value=prefs.lang;
+
+$('lang').onchange=()=>{
+
+prefs.lang=$('lang').value;
+savePrefs();
+refresh()
+
+};
+
+for(const k of ['autoTorch','sound','autoPrint']){
+
+$(k).checked=prefs[k];
+
+$(k).onchange=()=>{
+
+prefs[k]=$(k).checked;
+savePrefs()
+
+}
+}
+
+let torchOn=false;
+
+async function setTorch(on){
+
+const track=stream?.getVideoTracks()[0];
+
+if(!track||!track.getCapabilities?.().torch){
+
+status('noTorch');
+return
+
+}
+
+try{
+
+await track.applyConstraints({
+advanced:[{torch:on}]
+});
+
+torchOn=on
+
+}catch{
+
+status('noTorch')
+
+}
+}
+
+function stopCamera(){
+
+scanToken++;
+
+try{
+reader?.reset()
+}catch{}
+
+reader=null;
+
+stream?.getTracks().forEach(x=>x.stop());
+
+stream=null;
+torchOn=false;
+
+$('video').srcObject=null;
+$('camera').hidden=true
+
+}
+
+$('closecam').onclick=stopCamera;
+
+$('torch').onclick=()=>setTorch(!torchOn);
+
+$('scan').onclick=async()=>{
+
+if(busy||!storageOK)return;
+
+unlock();
+stopCamera();
+
+const token=scanToken;
+
+$('camera').hidden=false;
+
+try{
+
+if(!navigator.mediaDevices?.getUserMedia||!window.ZXing)
+throw Error(t('noCamera'));
+
+const s=await navigator.mediaDevices.getUserMedia({
+
+video:{
+facingMode:{ideal:'environment'}
+},
+audio:false
+
+});
+
+if(token!==scanToken){
+
+s.getTracks().forEach(x=>x.stop());
+return
+
+}
+
+stream=s;
+
+$('video').srcObject=s;
+
+await $('video').play();
+
+if(prefs.autoTorch)await setTorch(true);
+
+if(token!==scanToken)return;
+
+const hints=new Map();
+
+hints.set(
+
+ZXing.DecodeHintType.POSSIBLE_FORMATS,
+
+[
+ZXing.BarcodeFormat.EAN_13,
+ZXing.BarcodeFormat.EAN_8,
+ZXing.BarcodeFormat.UPC_A,
+ZXing.BarcodeFormat.UPC_E,
+ZXing.BarcodeFormat.ITF,
+ZXing.BarcodeFormat.CODE_128
+]
+
+);
+
+reader=new ZXing.BrowserMultiFormatReader(hints);
+
+reader.decodeFromStream(
+
+s,
+
+$('video'),
+
+(result,error)=>{
+
+if(token!==scanToken||!result)return;
+
+const e=result.getText();
+
+if(!eanValid(e))return;
+
+stopCamera();
+
+$('ean').value=e;
+
+if(prefs.autoPrint){
+
+job(()=>runR(1))
+
+}else{
+
+$('ean').focus()
+
+}
+
+}
+
+).catch(e=>{
+
+if(token===scanToken){
+
+stopCamera();
+status('noCamera',e.message);
+beep('error')
+
+}
+
+})
+
+}catch(e){
+
+if(token===scanToken){
+
+stopCamera();
+status('noCamera',e.message);
+beep('error')
+
+}
+
+}
+
+};
+
+window.addEventListener('pagehide',stopCamera);
+
+$('export').onclick=()=>{
+
+const url=URL.createObjectURL(
+
+new Blob(
+[JSON.stringify(data,null,2)],
+{type:'application/json'}
+)
+
+);
+
+const a=document.createElement('a');
+
+a.href=url;
+a.download='singa-scan-backup.json';
+
+document.body.append(a);
+
+a.click();
+a.remove();
+
+setTimeout(()=>URL.revokeObjectURL(url),2000)
+
+};
+
+$('import').onchange=async()=>{
+
+if(busy||!storageOK)return;
+
+try{
+
+const f=$('import').files[0];
+
+if(!f)return;
+
+const d=JSON.parse(await f.text());
+
+if(!valid(d))
+throw Error(t('conflict'));
+
+const p={...data.products};
+
+for(const [e,n] of Object.entries(d.products)){
+
+if(
+(p[e]&&p[e]!==n)
+||Object.entries(p).some(([k,v])=>k!==e&&v===n)
+)
+throw Error(t('conflict'));
+
+p[e]=n
+
+}
+
+save({
+
+...data,
+
+products:p,
+
+next:Math.max(data.next,d.next),
+
+nextU:Math.max(data.nextU,d.nextU||1)
+
+});
+
+status('imported')
+
+}catch(e){
+
+status('error',e.message)
+
+}finally{
+
+$('import').value=''
+
+}
+
+};
+
+refresh();
+
+draw('R'+data.next);
+
+if(!storageOK)
+status('error','Database unavailable — export existing data before resetting');
+
 </script>
-
 </body>
 </html>
