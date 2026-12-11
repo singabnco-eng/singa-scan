@@ -23,76 +23,129 @@ button {
   border-radius: 10px;
   font-size: 18px;
 }
+button:disabled {
+  opacity: 0.4;
+}
+canvas {
+  width: 100%;
+  background: white;
+  border-radius: 8px;
+  margin: 15px 0;
+}
 #status {
   background: white;
   padding: 20px;
   border-radius: 10px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/niimbot-web-bluetooth/src/niimbot.js"></script>
 </head>
 <body>
 
 <h1>SINGA SCAN</h1>
-<p>NIIMBOT B1 – Bluetooth Test</p>
+<p>NIIMBOT B1 – Print Test 0.2</p>
 
-<button onclick="connectPrinter()">
+<button id="connect" onclick="connectPrinter()">
   Połącz drukarkę
+</button>
+
+<canvas id="label" width="384" height="240"></canvas>
+
+<p>Etykieta testowa 50 × 30 mm</p>
+
+<button id="print" onclick="printLabel()" disabled>
+  Drukuj etykietę R1
 </button>
 
 <div id="status">Nie połączono</div>
 
 <script>
-let device;
-let server;
+const statusBox = document.getElementById('status');
+const printButton = document.getElementById('print');
+const connectButton = document.getElementById('connect');
+const canvas = document.getElementById('label');
+const ctx = canvas.getContext('2d');
 
-const serviceUUID =
-  'e7810a71-73ae-499d-8c15-faa9aef0c3f2';
+const model = {
+  task: 'b1',
+  density: 3,
+  label_type: 1,
+  speed: 1
+};
+
+const size = {
+  w_px: 384,
+  h_px: 240,
+  offset_y_px: 4
+};
+
+ctx.fillStyle = 'white';
+ctx.fillRect(0, 0, 384, 240);
+ctx.fillStyle = 'black';
+ctx.font = 'bold 140px Arial';
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.fillText('R1', 192, 120);
 
 async function connectPrinter() {
-  const status = document.getElementById('status');
+  connectButton.disabled = true;
+  printButton.disabled = true;
 
   try {
-    if (!navigator.bluetooth) {
+    if (typeof Niimbot === 'undefined') {
+      throw new Error('Nie załadowano sterownika');
+    }
+
+    if (!Niimbot.isSupported()) {
       throw new Error('Otwórz stronę w Bluefy');
     }
 
-    status.textContent = 'Wyszukiwanie...';
+    statusBox.textContent = 'Wyszukiwanie drukarki...';
 
-    device = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [serviceUUID]
-    });
+    const info = await Niimbot.identify(model);
 
-    device.addEventListener(
-      'gattserverdisconnected',
-      () => {
-        status.textContent = 'Rozłączono';
+    statusBox.textContent =
+      'Połączono: ' + (info.label || 'NIIMBOT');
+
+    printButton.disabled = false;
+
+  } catch (error) {
+    statusBox.textContent = 'Błąd: ' + error.message;
+  } finally {
+    connectButton.disabled = false;
+  }
+}
+
+async function printLabel() {
+  printButton.disabled = true;
+  connectButton.disabled = true;
+
+  try {
+    statusBox.textContent = 'Drukowanie R1...';
+
+    await Niimbot.printImage(
+      canvas.toDataURL('image/png'),
+      {
+        model: model,
+        size: size,
+        copies: 1,
+        onProgress: function(progress) {
+          statusBox.textContent =
+            'Drukowanie: ' + JSON.stringify(progress);
+        }
       }
     );
 
-    server = await device.gatt.connect();
-
-    status.textContent =
-      'Połączono: ' + device.name;
-
-    const service =
-      await server.getPrimaryService(serviceUUID);
-
-    const chars =
-      await service.getCharacteristics();
-
-    status.textContent +=
-      '\nUsługa drukarki wykryta!';
-
-    for (const c of chars) {
-      status.textContent += '\n' + c.uuid;
-    }
+    statusBox.textContent =
+      'Zadanie drukowania R1 zakończone.';
 
   } catch (error) {
-    status.textContent +=
-      '\nBłąd: ' + error.message;
+    statusBox.textContent =
+      'Błąd drukowania: ' + error.message;
+  } finally {
+    printButton.disabled = false;
+    connectButton.disabled = false;
   }
 }
 </script>
